@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { auth, crearUsuarioRol } from './firebase'
 import { createUserWithEmailAndPassword } from 'firebase/auth'
-import './Register.css'
+import './Login.css'
 
 function Register({ onGoToLogin }) {
   const [email, setEmail] = useState('')

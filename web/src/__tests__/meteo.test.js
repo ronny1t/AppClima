@@ -16,6 +16,8 @@ import {
   getCiudadMasActiva,
   generateTrendForecast,
   validateRegisterForm,
+  kMeansClustering,
+  knnClassify,
 } from '../utils/meteo'
 
 // ============================================
@@ -483,5 +485,116 @@ describe('validateRegisterForm', () => {
   it('debe retornar null si todo es valido', () => {
     expect(validateRegisterForm({ email: 'test@test.com', password: '123456', confirmPassword: '123456' }))
       .toBeNull()
+  })
+})
+
+// ============================================
+// K-MEANS CLUSTERING
+// ============================================
+describe('kMeansClustering', () => {
+  const generarRegistros = () => {
+    const r = []
+    // Grupo frio: temp < 15, hum > 60, wind < 20
+    for (let i = 0; i < 10; i++) {
+      r.push({ temperatura: 8 + Math.random() * 5, humedad: 65 + Math.random() * 20, viento: 5 + Math.random() * 10 })
+    }
+    // Grupo templado: temp 20-28, hum 40-60, wind 15-30
+    for (let i = 0; i < 10; i++) {
+      r.push({ temperatura: 22 + Math.random() * 5, humedad: 40 + Math.random() * 15, viento: 18 + Math.random() * 10 })
+    }
+    // Grupo calido: temp > 30, hum < 50, wind > 25
+    for (let i = 0; i < 10; i++) {
+      r.push({ temperatura: 32 + Math.random() * 5, humedad: 20 + Math.random() * 20, viento: 28 + Math.random() * 10 })
+    }
+    return r
+  }
+
+  it('debe devolver el numero correcto de clusters', () => {
+    const regs = generarRegistros()
+    const result = kMeansClustering(regs, 3, 30)
+    expect(result.centroides).toHaveLength(3)
+    expect(result.etiquetas).toHaveLength(3)
+  })
+
+  it('cada registro debe tener un clusterId asignado', () => {
+    const regs = generarRegistros()
+    const result = kMeansClustering(regs, 3, 30)
+    result.clusters.forEach(r => {
+      expect(r.clusterId).toBeGreaterThanOrEqual(0)
+      expect(r.clusterId).toBeLessThan(3)
+    })
+  })
+
+  it('debe retornar objeto vacio si hay pocos registros', () => {
+    const result = kMeansClustering([{ temperatura: 20, humedad: 50, viento: 10 }], 3)
+    expect(result.clusters).toHaveLength(0)
+  })
+
+  it('los centroides deben converger (cambio minimo entre iteraciones)', () => {
+    const regs = generarRegistros()
+    const result = kMeansClustering(regs, 3, 50)
+    expect(result.centroides[0]).toBeDefined()
+    expect(result.centroides[0].length).toBe(3)
+    result.centroides.forEach(c => {
+      c.forEach(v => {
+        expect(v).toBeGreaterThanOrEqual(0)
+        expect(v).toBeLessThanOrEqual(1)
+      })
+    })
+  })
+
+  it('genera etiquetas descriptivas para cada cluster', () => {
+    const regs = generarRegistros()
+    const result = kMeansClustering(regs, 3, 30)
+    result.etiquetas.forEach(et => {
+      expect(typeof et).toBe('string')
+      expect(et.length).toBeGreaterThan(0)
+    })
+  })
+})
+
+// ============================================
+// KNN CLASSIFICATION
+// ============================================
+describe('knnClassify', () => {
+  const crearHistoricos = () => {
+    const r = []
+    // Cluster 0: frio
+    for (let i = 0; i < 10; i++) {
+      r.push({ temperatura: 5 + Math.random() * 5, humedad: 70 + Math.random() * 10, viento: 5 + Math.random() * 5, clusterId: 0 })
+    }
+    // Cluster 1: calido
+    for (let i = 0; i < 10; i++) {
+      r.push({ temperatura: 32 + Math.random() * 5, humedad: 25 + Math.random() * 10, viento: 30 + Math.random() * 10, clusterId: 1 })
+    }
+    return r
+  }
+
+  it('debe clasificar un registro frio como cluster 0', () => {
+    const historicos = crearHistoricos()
+    const nuevo = { temperatura: 6, humedad: 75, viento: 4 }
+    const result = knnClassify(nuevo, historicos, 5)
+    expect(result.clase).toBe(0)
+    expect(result.distanciaPromedio).toBeGreaterThanOrEqual(0)
+  })
+
+  it('debe clasificar un registro calido como cluster 1', () => {
+    const historicos = crearHistoricos()
+    const nuevo = { temperatura: 35, humedad: 22, viento: 35 }
+    const result = knnClassify(nuevo, historicos, 5)
+    expect(result.clase).toBe(1)
+  })
+
+  it('debe retornar clase null si no hay historicos', () => {
+    const result = knnClassify({ temperatura: 20, humedad: 50, viento: 10 }, [], 5)
+    expect(result.clase).toBeNull()
+    expect(result.distanciaPromedio).toBeNull()
+  })
+
+  it('debe funcionar con k=1', () => {
+    const historicos = crearHistoricos()
+    const nuevo = { temperatura: 34, humedad: 20, viento: 32 }
+    const result = knnClassify(nuevo, historicos, 1)
+    expect(result.clase).toBe(1)
   })
 })

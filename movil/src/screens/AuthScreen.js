@@ -5,7 +5,8 @@ import {
 import { LinearGradient } from 'expo-linear-gradient';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { createUserWithEmailAndPassword, signInWithEmailAndPassword } from 'firebase/auth';
-import { auth } from '../services/firebase';
+import { collection, getDocs, doc, setDoc } from 'firebase/firestore';
+import { auth, db } from '../services/firebase';
 
 export default function AuthScreen() {
   const [isLogin, setIsLogin] = useState(true);
@@ -27,7 +28,17 @@ export default function AuthScreen() {
       if (isLogin) {
         await signInWithEmailAndPassword(auth, email, password);
       } else {
-        await createUserWithEmailAndPassword(auth, email, password);
+        const cred = await createUserWithEmailAndPassword(auth, email, password);
+        if (db) {
+          const snap = await getDocs(collection(db, 'users'));
+          const esAdmin = snap.size === 0;
+          await setDoc(doc(db, 'users', cred.user.uid), {
+            email,
+            rol: esAdmin ? 'admin' : 'usuario',
+            activo: true,
+            creado: Date.now(),
+          });
+        }
       }
     } catch (e) {
       const msg = e.code === 'auth/user-not-found' || e.code === 'auth/invalid-credential'

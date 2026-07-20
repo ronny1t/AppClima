@@ -1,10 +1,12 @@
 import { useState, useRef, useEffect } from 'react'
 import { auth } from '../firebase'
+import { useTheme } from '../context/ThemeContext'
 
-function Header({ pageTitle, ultimo }) {
+function Header({ pageTitle, ultimo, rol }) {
   const [dropdownOpen, setDropdownOpen] = useState(false)
   const ref = useRef(null)
   const user = auth.currentUser
+  const { theme, toggleTheme } = useTheme()
 
   useEffect(() => {
     const handler = (e) => {
@@ -27,6 +29,9 @@ function Header({ pageTitle, ultimo }) {
           <span className="live-text">En vivo</span>
           {ultimo?.hora && <span className="live-hora">Ultimo dato: {ultimo.hora}</span>}
         </div>
+        <button className="theme-toggle" onClick={toggleTheme} title={theme === 'dark' ? 'Modo claro' : 'Modo oscuro'}>
+          {theme === 'dark' ? '\u2600\uFE0F' : '\uD83C\uDF19'}
+        </button>
         <div className="profile-dropdown" ref={ref}>
           <button className="profile-avatar" onClick={() => setDropdownOpen(!dropdownOpen)}>
             {inicial}
@@ -37,7 +42,7 @@ function Header({ pageTitle, ultimo }) {
                 <span className="dropdown-inicial">{inicial}</span>
                 <div>
                   <p className="dropdown-email">{user?.email}</p>
-                  <p className="dropdown-rol">Usuario</p>
+                  <p className="dropdown-rol">{rol === 'admin' ? 'Administrador' : 'Usuario'}</p>
                 </div>
               </div>
               <div className="dropdown-divider" />
@@ -45,7 +50,7 @@ function Header({ pageTitle, ultimo }) {
                 Perfil
               </button>
               <button className="dropdown-item" onClick={() => { setDropdownOpen(false); document.querySelector('[data-page="alerts"]')?.click() }}>
-                Configuracion
+                Alertas
               </button>
               <div className="dropdown-divider" />
               <button className="dropdown-item dropdown-danger" onClick={() => auth.signOut()}>

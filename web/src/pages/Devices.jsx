@@ -1,10 +1,10 @@
 import { useState, useEffect } from 'react'
-import { collection, onSnapshot, query, orderBy } from 'firebase/firestore'
 import { db } from '../firebase'
+import { collection, getDocs } from 'firebase/firestore'
 
 function Devices({ registros }) {
-  const [dispositivos, setDispositivos] = useState([])
   const [ahora, setAhora] = useState(() => Date.now())
+  const [usuarios, setUsuarios] = useState([])
 
   useEffect(() => {
     const timer = setInterval(() => setAhora(Date.now()), 10000)
@@ -12,50 +12,51 @@ function Devices({ registros }) {
   }, [])
 
   useEffect(() => {
-    const q = query(collection(db, 'dispositivos'), orderBy('ultimaConexion', 'desc'))
-    const unsub = onSnapshot(q, (snapshot) => {
-      const data = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }))
-      setDispositivos(data)
-    })
-    return () => unsub()
+    getDocs(collection(db, 'users')).then(snap => {
+      setUsuarios(snap.docs.map(d => ({ id: d.id, ...d.data() })))
+    }).catch(() => {})
   }, [])
 
-  const ciudades = [...new Set(registros.map(r => r.ciudad).filter(Boolean))]
-
-  const isOnline = (d) => {
-    if (!d.ultimaConexion) return false
-    const ts = d.ultimaConexion.toMillis?.() || d.ultimaConexion
-    return (ahora - ts) < 60000
+  const registrosUsuario = (uid) => registros.filter(r => r.userId === uid)
+  const ultimoRegistro = (uid) => {
+    const items = registrosUsuario(uid)
+    return items.length > 0 ? items[items.length - 1] : null
+  }
+  const isOnline = (uid) => {
+    const ultimo = ultimoRegistro(uid)
+    if (!ultimo?.timestampMs) return false
+    return (ahora - ultimo.timestampMs) < 60000
   }
 
-  const formatTime = (d) => {
-    if (!d.ultimaConexion) return 'Desconocido'
-    const ts = d.ultimaConexion.toMillis?.() || d.ultimaConexion
-    return new Date(ts).toLocaleTimeString('es-EC')
-  }
+  const uids = [...new Set(registros.map(r => r.userId).filter(Boolean))]
 
   return (
     <div className="page-content">
       <div className="section-header">
-        <h3 className="section-title">Dispositivos Conectados ({dispositivos.length})</h3>
+        <h3 className="section-title">Dispositivos Conectados ({uids.length})</h3>
       </div>
 
-      {dispositivos.length === 0 && (
-        <div className="empty-state">
-          <p>No se encontraron dispositivos conectados. Los dispositivos apareceran automaticamente cuando la app movil envie datos.</p>
-        </div>
-      )}
-
       <div className="devices-grid">
-        {dispositivos.map(d => {
-          const online = isOnline(d)
+        {uids.length === 0 && (
+          <div className="empty-state">
+            <p>No hay registros de dispositivos. Guarda datos desde la app movil.</p>
+          </div>
+        )}
+
+        {uids.map(uid => {
+          const ultimo = ultimoRegistro(uid)
+          const online = isOnline(uid)
+          const usuario = usuarios.find(u => u.id === uid)
+          const email = usuario?.email || uid.slice(0, 12) + '...'
+          const ciudad = ultimo?.ciudad || 'Desconocido'
+
           return (
-            <div key={d.id} className="device-card">
+            <div key={uid} className="device-card">
               <div className="device-header">
                 <div className={`device-status ${online ? 'online' : 'offline'}`} />
                 <div className="device-info">
-                  <h4>{d.nombre || d.dispositivoId || 'Dispositivo'}</h4>
-                  <p className="device-id">ID: {d.id?.slice(0, 12)}...</p>
+                  <h4>App movil - {ciudad}</h4>
+                  <p className="device-id">Usuario: {email}</p>
                 </div>
               </div>
               <div className="device-details">
@@ -66,38 +67,8 @@ function Devices({ registros }) {
                   </span>
                 </div>
                 <div className="device-detail">
-                  <span className="detail-label">Ultima conexion</span>
-                  <span className="detail-value">{formatTime(d)}</span>
-                </div>
-                <div className="device-detail">
-                  <span className="detail-label">Usuario</span>
-                  <span className="detail-value">{d.usuario || d.email || '---'}</span>
-                </div>
-                <div className="device-detail">
-                  <span className="detail-label">Ubicacion</span>
-                  <span className="detail-value">{d.ubicacion || d.ciudad || '---'}</span>
-                </div>
-              </div>
-            </div>
-          )
-        })}
-
-        {ciudades.map(ciudad => {
-          const registrosCiudad = registros.filter(r => r.ciudad === ciudad)
-          const ultimoRegistro = registrosCiudad[registrosCiudad.length - 1]
-          return (
-            <div key={ciudad} className="device-card">
-              <div className="device-header">
-                <div className="device-status online" />
-                <div className="device-info">
-                  <h4>App movil - {ciudad}</h4>
-                  <p className="device-id">Registros: {registrosCiudad.length}</p>
-                </div>
-              </div>
-              <div className="device-details">
-                <div className="device-detail">
                   <span className="detail-label">Ultimo dato</span>
-                  <span className="detail-value">{ultimoRegistro?.hora || '---'}</span>
+                  <span className="detail-value">{ultimo?.hora || '---'}</span>
                 </div>
                 <div className="device-detail">
                   <span className="detail-label">Ciudad</span>
@@ -105,11 +76,15 @@ function Devices({ registros }) {
                 </div>
                 <div className="device-detail">
                   <span className="detail-label">Temperatura</span>
-                  <span className="detail-value">{ultimoRegistro?.temperatura ?? '--'}°C</span>
+                  <span className="detail-value">{ultimo?.temperatura ?? '--'}°C</span>
                 </div>
                 <div className="device-detail">
                   <span className="detail-label">Humedad</span>
-                  <span className="detail-value">{ultimoRegistro?.humedad ?? '--'}%</span>
+                  <span className="detail-value">{ultimo?.humedad ?? '--'}%</span>
+                </div>
+                <div className="device-detail">
+                  <span className="detail-label">Registros</span>
+                  <span className="detail-value">{registrosUsuario(uid).length}</span>
                 </div>
               </div>
             </div>

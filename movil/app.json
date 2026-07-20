@@ -15,8 +15,7 @@
     "ios": {
       "supportsTablet": true,
       "infoPlist": {
-        "NSLocationWhenInUseUsageDescription": "Necesitamos tu ubicación para mostrar el clima actual.",
-        "NSCameraUsageDescription": "Necesitamos la cámara para tomar fotos del cielo."
+        "NSLocationWhenInUseUsageDescription": "Necesitamos tu ubicación para mostrar el clima actual."
       }
     },
     "android": {
@@ -25,18 +24,12 @@
         "backgroundColor": "#0f2027"
       },
       "edgeToEdgeEnabled": true,
-      "permissions": ["ACCESS_FINE_LOCATION", "CAMERA"]
+      "permissions": ["ACCESS_FINE_LOCATION"]
     },
     "web": {
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
-      [
-        "expo-camera",
-        {
-          "cameraPermission": "Necesitamos la cámara para tomar fotos del cielo."
-        }
-      ],
       [
         "expo-location",
         {

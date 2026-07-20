@@ -2,15 +2,17 @@ import { auth } from '../firebase'
 import { signOut } from 'firebase/auth'
 
 const sections = [
-  { id: 'dashboard', label: 'Dashboard', icon: '◉' },
-  { id: 'analysis', label: 'Analisis', icon: '◈' },
-  { id: 'history', label: 'Historial', icon: '☰' },
-  { id: 'alerts', label: 'Alertas', icon: '⚡' },
-  { id: 'devices', label: 'Dispositivos', icon: '⌂' },
-  { id: 'map', label: 'Mapa', icon: '🗺' },
-  { id: 'predictions', label: 'Predicciones', icon: '🔮' },
-  { id: 'admin', label: 'Admin', icon: '⚙' },
-  { id: 'profile', label: 'Perfil', icon: '◎' },
+  { id: 'dashboard',   label: 'Dashboard',     icon: '\u2302' },
+  { id: 'analysis',    label: 'Analisis',      icon: '\u25C8' },
+  { id: 'clustering',  label: 'Clustering',    icon: '\u25C6' },
+  { id: 'compare',     label: 'Comparar',      icon: '\u21C4' },
+  { id: 'history',     label: 'Historial',     icon: '\u2630' },
+  { id: 'alerts',      label: 'Alertas',       icon: '\u26A1' },
+  { id: 'devices',     label: 'Dispositivos',  icon: '\u2301' },
+  { id: 'map',         label: 'Mapa',          icon: '\u2299' },
+  { id: 'predictions', label: 'Predicciones',  icon: '\u25CE' },
+  { id: 'admin',       label: 'Admin',         icon: '\u2699' },
+  { id: 'profile',     label: 'Perfil',        icon: '\u25CB' },
 ]
 
 function Sidebar({ currentPage, onNavigate, pages }) {
@@ -19,7 +21,7 @@ function Sidebar({ currentPage, onNavigate, pages }) {
   return (
     <div className="sidebar">
       <div className="sidebar-brand" onClick={() => onNavigate('dashboard')}>
-        <div className="sidebar-logo">⛅</div>
+        <div className="sidebar-logo">{'\u26C5'}</div>
         <div className="sidebar-brand-text">
           <h3>Estacion</h3>
           <p>Meteorologica</p>
@@ -40,7 +42,7 @@ function Sidebar({ currentPage, onNavigate, pages }) {
       </nav>
       <div className="sidebar-footer">
         <button className="sidebar-item" onClick={() => signOut(auth)}>
-          <span className="sidebar-item-icon">←</span>
+          <span className="sidebar-item-icon">{'\u2190'}</span>
           <span>Cerrar sesion</span>
         </button>
       </div>

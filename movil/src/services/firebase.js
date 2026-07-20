@@ -1,22 +1,40 @@
-import { initializeApp } from 'firebase/app';
-import { getAuth, connectAuthEmulator } from 'firebase/auth';
-import { getFirestore, connectFirestoreEmulator } from 'firebase/firestore';
-import { getStorage, connectStorageEmulator } from 'firebase/storage';
+import { initializeApp, getApp } from 'firebase/app';
+import { initializeAuth, getAuth, getReactNativePersistence } from 'firebase/auth';
+import { getFirestore } from 'firebase/firestore';
+import ReactNativeAsyncStorage from '@react-native-async-storage/async-storage';
 import { FIREBASE_CONFIG } from '../utils/constants';
 
 let app;
 let auth;
 let db;
-let storage;
 
 try {
   app = initializeApp(FIREBASE_CONFIG);
-  auth = getAuth(app);
-  db = getFirestore(app);
-  storage = getStorage(app);
 } catch (e) {
-  console.warn('Firebase initialization failed. Check your FIREBASE_CONFIG in constants.js', e);
+  if (e.code === 'app/duplicate-app') {
+    app = getApp();
+  } else {
+    console.warn('Firebase init failed', e);
+  }
 }
 
-export { auth, db, storage };
+try {
+  auth = initializeAuth(app, {
+    persistence: getReactNativePersistence(ReactNativeAsyncStorage),
+  });
+} catch (e) {
+  if (e.code === 'auth/already-initialized') {
+    auth = getAuth(app);
+  } else {
+    console.warn('Firebase auth init failed', e);
+  }
+}
+
+try {
+  db = getFirestore(app);
+} catch (e) {
+  console.warn('Firebase firestore init failed', e);
+}
+
+export { auth, db };
 export default app;

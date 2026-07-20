@@ -243,3 +243,191 @@ export function validateRegisterForm({ email, password, confirmPassword }) {
   if (!email.includes('@')) return 'Correo invalido'
   return null
 }
+
+// ============================================
+// K-MEANS CLUSTERING
+// ============================================
+
+function normalizar(valores) {
+  const min = Math.min(...valores)
+  const max = Math.max(...valores)
+  const rango = max - min
+  if (rango === 0) return valores.map(() => 0.5)
+  return valores.map(v => (v - min) / rango)
+}
+
+function distanciaEuclidiana(a, b) {
+  return Math.sqrt(a.reduce((sum, v, i) => sum + (v - b[i]) ** 2, 0))
+}
+
+function generarEtiquetaCluster(centroide, nombres = ['temp', 'hum', 'viento']) {
+  const etiquetas = []
+  if (centroide[0] > 0.6) etiquetas.push('calido')
+  else if (centroide[0] < 0.3) etiquetas.push('frio')
+  else etiquetas.push('templado')
+
+  if (centroide[1] > 0.6) etiquetas.push('humedo')
+  else if (centroide[1] < 0.3) etiquetas.push('seco')
+  else etiquetas.push('normal')
+
+  if (centroide[2] > 0.6) etiquetas.push('ventoso')
+  else if (centroide[2] < 0.3) etiquetas.push('calmo')
+  else etiquetas.push('brisa')
+
+  return etiquetas.join('-')
+}
+
+export function kMeansClustering(registros, k = 3, maxIteraciones = 50) {
+  const validos = registros.filter(r =>
+    r.temperatura !== undefined && r.humedad !== undefined && r.viento !== undefined
+  )
+  if (validos.length < k) return { clusters: [], centroides: [], etiquetas: [] }
+
+  const temp = validos.map(r => r.temperatura)
+  const hum = validos.map(r => r.humedad)
+  const wind = validos.map(r => r.viento)
+
+  const tempNorm = normalizar(temp)
+  const humNorm = normalizar(hum)
+  const windNorm = normalizar(wind)
+
+  const puntos = validos.map((_, i) => [tempNorm[i], humNorm[i], windNorm[i]])
+
+  // Inicializar centroides aleatoriamente entre los puntos
+  let centroides = []
+  const indices = new Set()
+  while (indices.size < k) {
+    indices.add(Math.floor(Math.random() * puntos.length))
+  }
+  centroides = Array.from(indices).map(i => [...puntos[i]])
+
+  let asignaciones = new Array(puntos.length).fill(0)
+  let convergio = false
+
+  for (let iter = 0; iter < maxIteraciones && !convergio; iter++) {
+    // Asignar cada punto al centroide mas cercano
+    const nuevasAsignaciones = puntos.map(punto => {
+      let minDist = Infinity
+      let idx = 0
+      centroides.forEach((centro, j) => {
+        const dist = distanciaEuclidiana(punto, centro)
+        if (dist < minDist) { minDist = dist; idx = j }
+      })
+      return idx
+    })
+
+    // Recalcular centroides
+    const nuevosCentroides = centroides.map((_, j) => {
+      const puntosCluster = puntos.filter((_, i) => nuevasAsignaciones[i] === j)
+      if (puntosCluster.length === 0) return [...centroides[j]]
+      const suma = puntosCluster.reduce((acc, p) => [acc[0] + p[0], acc[1] + p[1], acc[2] + p[2]], [0, 0, 0])
+      return suma.map(s => s / puntosCluster.length)
+    })
+
+    // Verificar convergencia
+    convergio = centroides.every((c, j) =>
+      nuevosCentroides[j].every((v, d) => Math.abs(v - c[d]) < 0.0001)
+    )
+
+    centroides = nuevosCentroides
+    asignaciones = nuevasAsignaciones
+  }
+
+  const clusters = validos.map((r, i) => ({
+    ...r,
+    clusterId: asignaciones[i],
+  }))
+
+  const etiquetas = centroides.map(c => generarEtiquetaCluster(c))
+
+  return { clusters, centroides, etiquetas }
+}
+
+// ============================================
+// KNN CLASSIFICATION
+// ============================================
+
+export function knnClassify(nuevoRegistro, registrosHistoricos, k = 5) {
+  const validos = registrosHistoricos.filter(r =>
+    r.temperatura !== undefined && r.humedad !== undefined && r.viento !== undefined && r.clusterId !== undefined
+  )
+  if (validos.length === 0 || !nuevoRegistro) return { clase: null, distanciaPromedio: null }
+
+  const temp = [...validos.map(r => r.temperatura), nuevoRegistro.temperatura]
+  const hum = [...validos.map(r => r.humedad), nuevoRegistro.humedad]
+  const wind = [...validos.map(r => r.viento), nuevoRegistro.viento]
+
+  const tempNorm = normalizar(temp)
+  const humNorm = normalizar(hum)
+  const windNorm = normalizar(wind)
+
+  const nuevoPunto = [
+    tempNorm[tempNorm.length - 1],
+    humNorm[humNorm.length - 1],
+    windNorm[windNorm.length - 1],
+  ]
+
+  const distancias = validos.map((r, i) => ({
+    distancia: distanciaEuclidiana(nuevoPunto, [tempNorm[i], humNorm[i], windNorm[i]]),
+    clusterId: r.clusterId,
+  }))
+
+  distancias.sort((a, b) => a.distancia - b.distancia)
+  const vecinos = distancias.slice(0, k)
+
+  const conteo = {}
+  vecinos.forEach(v => { conteo[v.clusterId] = (conteo[v.clusterId] || 0) + 1 })
+  let clase = null
+  let maxCount = 0
+  Object.entries(conteo).forEach(([id, count]) => {
+    if (count > maxCount) { clase = parseInt(id); maxCount = count }
+  })
+
+  const distanciaPromedio = vecinos.reduce((s, v) => s + v.distancia, 0) / vecinos.length
+
+  return { clase, distanciaPromedio }
+}
+
+// ============================================
+// OPEN-METEO HISTORICAL DATA
+// ============================================
+
+export async function obtenerHistorialOpenMeteo(lat, lon, dias = 60) {
+  const hoy = new Date()
+  const fin = hoy.toISOString().split('T')[0]
+  const inicio = new Date(hoy.getTime() - dias * 86400000).toISOString().split('T')[0]
+  const url = `https://archive-api.open-meteo.com/v1/archive?latitude=${lat}&longitude=${lon}&start_date=${inicio}&end_date=${fin}&hourly=temperature_2m,relative_humidity_2m,wind_speed_10m,precipitation&timezone=auto`
+  try {
+    const res = await fetch(url)
+    if (!res.ok) return []
+    const data = await res.json()
+    if (!data.hourly) return []
+    const { time, temperature_2m, relative_humidity_2m, wind_speed_10m, precipitation } = data.hourly
+    const registros = []
+    for (let i = 0; i < time.length; i++) {
+      if (temperature_2m[i] == null || relative_humidity_2m[i] == null) continue
+      const fecha = new Date(time[i] + 'T00:00:00')
+      registros.push({
+        temperatura: temperature_2m[i],
+        humedad: relative_humidity_2m[i],
+        viento: wind_speed_10m[i] ?? 0,
+        lluvia: precipitation[i] ?? 0,
+        hora: fecha.toLocaleDateString('es-EC') + ' ' + time[i].split('T')[1],
+        ciudad: '',
+        historico: true,
+      })
+    }
+    return registros
+  } catch {
+    return []
+  }
+}
+
+export async function geocodeCityNominatim(city) {
+  const url = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(city)}&format=json&limit=1`
+  const res = await fetch(url, { headers: { 'User-Agent': 'ClimaApp/1.0' } })
+  if (!res.ok) return null
+  const data = await res.json()
+  if (data.length === 0) return null
+  return { lat: parseFloat(data[0].lat), lon: parseFloat(data[0].lon) }
+}

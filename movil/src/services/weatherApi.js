@@ -44,6 +44,36 @@ export async function getWeatherByCoords(lat, lon) {
   };
 }
 
+export async function getHistoricalData(lat, lon) {
+  const hoy = new Date();
+  const fin = hoy.toISOString().split('T')[0];
+  const inicio = '2020-01-01';
+  const url = `https://archive-api.open-meteo.com/v1/archive?latitude=${lat}&longitude=${lon}&start_date=${inicio}&end_date=${fin}&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,wind_speed_10m_max&timezone=auto`;
+  try {
+    const res = await fetch(url);
+    if (!res.ok) return null;
+    const data = await res.json();
+    if (!data.daily) return null;
+    const { time, temperature_2m_max, temperature_2m_min, precipitation_sum, wind_speed_10m_max } = data.daily;
+    const temps = [];
+    for (let i = 0; i < time.length; i++) {
+      if (temperature_2m_max[i] != null) temps.push(temperature_2m_max[i]);
+      if (temperature_2m_min[i] != null) temps.push(temperature_2m_min[i]);
+    }
+    const precip = precipitation_sum?.filter(v => v != null) || [];
+    const winds = wind_speed_10m_max?.filter(v => v != null) || [];
+    const avg = arr => arr.length ? (arr.reduce((a, b) => a + b, 0) / arr.length) : null;
+    return {
+      totalDias: time.length,
+      temperatura: { min: Math.min(...temps), max: Math.max(...temps), avg: avg(temps) },
+      lluvia: { min: Math.min(...precip), max: Math.max(...precip), avg: avg(precip) },
+      viento: { min: Math.min(...winds), max: Math.max(...winds), avg: avg(winds) },
+    };
+  } catch {
+    return null;
+  }
+}
+
 export async function getWeatherByCity(city) {
   const url = `${WEATHER_API_URL}/weather?q=${encodeURIComponent(city)}&appid=${WEATHER_API_KEY}&units=metric&lang=es`;
   const res = await fetch(url);

@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { auth, db } from '../firebase'
-import { doc, getDoc, collection, onSnapshot, query, orderBy, deleteDoc, updateDoc } from 'firebase/firestore'
+import { doc, getDoc, getDocs, collection, onSnapshot, query, orderBy, deleteDoc, updateDoc } from 'firebase/firestore'
 import { useMemo } from 'react'
 
 function AdminPanel({ registros }) {
@@ -9,6 +9,7 @@ function AdminPanel({ registros }) {
   const [ahora, setAhora] = useState(() => Date.now())
   const [rolAdmin, setRolAdmin] = useState(false)
   const [verificando, setVerificando] = useState(true)
+  const [backfillEstado, setBackfillEstado] = useState({ activo: false, procesados: 0, total: 0, errores: 0, ultimo: '' })
 
   useEffect(() => {
     const checkRole = async () => {
@@ -48,6 +49,46 @@ function AdminPanel({ registros }) {
 
   const handleEliminarDispositivo = async (id) => {
     await deleteDoc(doc(db, 'dispositivos', id))
+  }
+
+  async function geocodeCity(city) {
+    const url = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(city)}&format=json&limit=1`
+    const res = await fetch(url, { headers: { 'User-Agent': 'ClimaApp/1.0' } })
+    if (!res.ok) return null
+    const data = await res.json()
+    if (data.length === 0) return null
+    return { lat: parseFloat(data[0].lat), lon: parseFloat(data[0].lon) }
+  }
+
+  const handleBackfillCoordinates = async () => {
+    setBackfillEstado({ activo: true, procesados: 0, total: 0, errores: 0, ultimo: 'Iniciando...' })
+    try {
+      const snap = await getDocs(collection(db, 'records'))
+      const docs = snap.docs.filter(d => {
+        const data = d.data()
+        return !data.lat && !data.latitude && !data.lon && !data.longitude
+      })
+      setBackfillEstado(prev => ({ ...prev, total: docs.length, ultimo: `Procesando ${docs.length} registros...` }))
+      let procesados = 0, errores = 0
+      for (const d of docs) {
+        const data = d.data()
+        const city = data.city || data.ciudad
+        if (!city) { errores++; continue }
+        const coords = await geocodeCity(city)
+        if (coords) {
+          await updateDoc(doc(db, 'records', d.id), { lat: coords.lat, lon: coords.lon })
+          procesados++
+        } else {
+          errores++
+        }
+        setBackfillEstado(prev => ({ ...prev, procesados, errores, ultimo: `${city}: ${coords ? 'OK' : 'sin coordenadas'}` }))
+        await new Promise(resolve => setTimeout(resolve, 1100))
+      }
+      const msg = `Completado: ${procesados} actualizados, ${errores} errores`
+      setBackfillEstado({ activo: false, procesados, total: docs.length, errores, ultimo: msg })
+    } catch (e) {
+      setBackfillEstado(prev => ({ ...prev, activo: false, ultimo: `Error: ${e.message}` }))
+    }
   }
 
   const totalDispositivosOnline = dispositivos.filter(d => {
@@ -174,6 +215,34 @@ function AdminPanel({ registros }) {
             </table>
           </div>
         </div>
+      </div>
+
+      <div className="admin-section" style={{ marginTop: 20 }}>
+        <h4>Asignar Coordenadas a Registros Existentes</h4>
+        <p style={{ color: '#94a3b8', fontSize: 13, marginBottom: 12 }}>
+          Los registros antiguos no tienen latitud/longitud. Este proceso geocodifica las ciudades usando
+          OpenStreetMap (Nominatim) y agrega las coordenadas. Tarda ~1s por registro.
+        </p>
+        {backfillEstado.activo ? (
+          <div style={{ color: '#94a3b8', fontSize: 13 }}>
+            <p>{backfillEstado.ultimo}</p>
+            <p>{backfillEstado.procesados + backfillEstado.errores} / {backfillEstado.total}</p>
+            <div style={{ width: '100%', height: 4, background: '#1e293b', borderRadius: 2, marginTop: 8 }}>
+              <div style={{
+                width: `${((backfillEstado.procesados + backfillEstado.errores) / Math.max(backfillEstado.total, 1)) * 100}%`,
+                height: '100%', background: '#3b82f6', borderRadius: 2, transition: 'width 0.3s'
+              }} />
+            </div>
+          </div>
+        ) : (
+          <>
+            <button className="btn-primary" onClick={handleBackfillCoordinates} disabled={backfillEstado.activo}
+              style={{ padding: '10px 20px', borderRadius: 8, border: 'none', background: '#3b82f6', color: '#fff', cursor: 'pointer' }}>
+              Ejecutar Backfill
+            </button>
+            {backfillEstado.ultimo && <p style={{ color: '#94a3b8', fontSize: 13, marginTop: 8 }}>{backfillEstado.ultimo}</p>}
+          </>
+        )}
       </div>
 
       <div className="admin-section" style={{ marginTop: 20 }}>
